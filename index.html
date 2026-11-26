@@ -94,7 +94,9 @@ main.list{overflow:auto;padding-block:20px 60px;padding-bottom:calc(60px + env(s
 .prices{display:flex;gap:14px;margin-top:auto;padding-top:12px;font-family:var(--mono);font-variant-numeric:tabular-nums}
 .prices div{display:flex;flex-direction:column;font-size:21px;font-weight:500}
 .prices small{font-family:var(--cond);font-size:12px;font-weight:400;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
-.badge{position:absolute;bottom:16px;right:14px;font-family:var(--cond);font-size:13px;letter-spacing:.1em;text-transform:uppercase;padding:4px 8px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:var(--surface)}
+.toprow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.toprow .eyebrow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{flex:none;font-family:var(--cond);font-size:13px;letter-spacing:.1em;text-transform:uppercase;padding:4px 8px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:var(--surface)}
 .notice{margin:60px auto;max-width:50ch;text-align:center;color:var(--muted)}
 .scrim{position:fixed;inset:0;z-index:5000!important;background:rgba(37,38,31,.45);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
 .sheet{background:var(--surface);border:1px solid var(--line);border-radius:24px;width:min(860px,100%);max-height:calc(100% - 24px);overflow:auto;padding:28px;position:relative}
@@ -674,10 +676,10 @@ function renderWines(){
     renderMap(list);
   } else {
     $("#main").innerHTML=head+`<div class="grid">${list.map(w=>`<button class="card" data-id="${w.id}">
-      ${w.destacado?`<span class="badge">${T("badge_casa")}</span>`:""}
+
       ${bottle(w.tipo,w.nombre,w.foto)}
       <div class="meta">
-        <span class="eyebrow">${tipoLabel(w.tipo)}${w.anada?" · "+esc(w.anada):""}</span>
+        <div class="toprow"><span class="eyebrow">${tipoLabel(w.tipo)}${w.anada?" · "+esc(w.anada):""}</span>${w.destacado?`<span class="badge">${T("badge_casa")}</span>`:""}</div>
         <h4>${esc(w.nombre)}</h4><span class="sub">${esc(w.bodega)}</span>
         <span class="origen">${esc(w.uva)}<br><span style="color:var(--muted)">${esc([w.region,paisLabel(w.pais)].filter(Boolean).join(", "))}</span></span>
         <div class="prices">${w.precioCopa?`<div><small>${T("d_copa")}</small>${money(w.precioCopa)}</div>`:""}<div><small>${T("d_botella")}</small>${money(w.precioBotella)}</div></div>
@@ -848,10 +850,10 @@ function renderCocktails(){
   if(!data.cocteles.length){ $("#main").innerHTML=`<p class="notice">${T("no_cocteles")}</p>`; return; }
   const groups=[...new Set(list.map(c=>baseKey(c.base)))];
   const card=c=>`<button class="card" data-id="${c.id}">
-      ${c.destacado?`<span class="badge">${T("badge_fav")}</span>`:""}
+
       ${glass(c)}
       <div class="meta">
-        <span class="eyebrow">${esc(estiloLabel(c.estilo||""))}</span>
+        <div class="toprow"><span class="eyebrow">${esc(estiloLabel(c.estilo||""))}</span>${c.destacado?`<span class="badge">${T("badge_fav")}</span>`:""}</div>
         <h4>${esc(c.nombre)}</h4>
         <span class="origen" style="color:var(--muted)">${esc(LOC(c,"ingredientes"))}</span>
         <div class="prices"><div><small>${T("d_precio")}</small>${money(c.precio)}</div></div>
