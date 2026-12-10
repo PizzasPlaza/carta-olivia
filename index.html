@@ -27,6 +27,8 @@
 const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQCPG2cMUR_GVh0or7rrN7qz66vUfIxMythRDRYzyI6GKMc-ggorHvxTKIOzdbtkw/pub?output=xlsx";
 const IDLE_MS = 120000;          // 2 min sin tocar = nuevo cliente
 const REFRESH_MS = 5 * 60000;    // recarga de la hoja
+// Métricas: pega aquí la dirección /exec de tu Apps Script. Vacío = no se mide nada.
+const METRICAS_URL = "";
 </script>
 <style>
 :root{
@@ -477,7 +479,7 @@ function applyStatic(){
 }
 function setLang(l){
   if(!LANGS.includes(l)||l===lang) return;
-  lang=l; store.set("olivia_lang",l); applyStatic();
+  lang=l; store.set("olivia_lang",l); MET.ev("idioma",l); applyStatic();
   const ov=$("#overlay").innerHTML; if(ov) closeOverlay();
   render();
 }
@@ -579,6 +581,34 @@ async function load(){
   render(); updatePromoBtn();
   if(!promoShownThisGuest && !$("#overlay").innerHTML && activePromos().length){ promoShownThisGuest=true; waitingGuest=false; openPromos(); }
 }
+
+
+/* ---------- Métricas (anónimas) ----------
+   Manda a un Google Sheet qué se abre en la carta. No guarda ningún dato
+   del cliente: sólo qué vino/cóctel/platillo se consultó, en qué idioma y vista. */
+const MET=(()=>{
+  const URL_=(typeof METRICAS_URL==="string")?METRICAS_URL.trim():"";
+  if(!URL_) return {ev(){}, cerrar(){}};
+  let cola=[], sesion=Math.random().toString(36).slice(2,10), t=null;
+  const enviar=()=>{
+    if(!cola.length) return;
+    const cuerpo=JSON.stringify({sesion,eventos:cola}); cola=[];
+    try{
+      if(navigator.sendBeacon) navigator.sendBeacon(URL_,new Blob([cuerpo],{type:"text/plain;charset=UTF-8"}));
+      else fetch(URL_,{method:"POST",body:cuerpo,keepalive:true,mode:"no-cors"}).catch(()=>{});
+    }catch(e){}
+  };
+  const ev=(tipo,valor)=>{
+    try{
+      cola.push({ts:new Date().toISOString(),tipo,valor:String(valor||"").slice(0,80),idioma:lang,vista:(typeof view!=="undefined"?view:""),pestana:(typeof tab!=="undefined"?tab:"")});
+      if(cola.length>=12) enviar();
+      else { clearTimeout(t); t=setTimeout(enviar,20000); }
+    }catch(e){}
+  };
+  addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden") enviar(); });
+  addEventListener("pagehide",enviar);
+  return {ev, cerrar:enviar, nuevaSesion(){ enviar(); sesion=Math.random().toString(36).slice(2,10); }};
+})();
 
 /* ---------- Dibujos ---------- */
 function bottle(tipo,label,own){
@@ -733,7 +763,7 @@ function viewsHtml(){
   </div>`;
 }
 function bindViews(){
-  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{ view=b.dataset.view; store.set("olivia_view",view); mapState={level:"pais"}; renderWines(); $("#main").scrollTop=0; });
+  document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{ view=b.dataset.view; store.set("olivia_view",view); MET.ev("vista",view); mapState={level:"pais"}; renderWines(); $("#main").scrollTop=0; });
 }
 const BHBASE=()=>parseInt(getComputedStyle(document.documentElement).getPropertyValue("--bh-base"))||280;
 function bindRacks(){
@@ -804,6 +834,7 @@ function showMapCards(ws){
 }
 function openWine(id){
   const w=data.vinos.find(x=>x.id===id); if(!w) return;
+  MET.ev("vino",w.nombre);
   const t=tipoOf(w.tipo), cu=w.cuerpo||0;
   openOverlay(`${closeBtn()}<div class="detail">${bottle(w.tipo,w.nombre,w.foto)}<div>
     <span class="eyebrow" style="font-size:12px;color:${t.color}">${tipoLabel(w.tipo)}${w.anada?" · "+esc(w.anada):""}</span>
@@ -864,6 +895,7 @@ function renderCocktails(){
 }
 function openCocktail(id){
   const c=data.cocteles.find(x=>x.id===id); if(!c) return;
+  MET.ev("coctel",c.nombre);
   openOverlay(`${closeBtn()}<div class="detail">${glass(c,true)}<div>
     <span class="eyebrow" style="font-size:12px;color:var(--accent)">${esc(estiloLabel(c.estilo))}</span>
     <h2>${esc(c.nombre)}</h2>
@@ -910,6 +942,7 @@ function cocktailImg(c,big){
 function openDish(id){
   const p=(data.platillos||[]).find(x=>x.id===id); if(!p) return;
   currentDish=p.id;
+  MET.ev("platillo",p.nombre);
   const ws=p.vinos.map(n=>byName(data.vinos,n)).filter(Boolean);
   const cs=p.cocteles.map(n=>byName(data.cocteles,n)).filter(Boolean);
   openOverlay(`${closeBtn()}
@@ -1009,14 +1042,14 @@ $("#brand").addEventListener("pointerdown",()=>{pressT=setTimeout(openSetup,3000
 $("#brand").addEventListener("contextmenu",e=>e.preventDefault());
 
 /* ---------- Eventos ---------- */
-document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{ if(tab===t.dataset.tab) return; tab=t.dataset.tab; q=""; $("#q").value=""; $("#main").scrollTop=0; render(); });
-$("#q").addEventListener("input",e=>{q=e.target.value; tab==="vinos"?renderWines():tab==="cocteles"?renderCocktails():renderDishes();});
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{ if(tab===t.dataset.tab) return; tab=t.dataset.tab; MET.ev("pestana",tab); q=""; $("#q").value=""; $("#main").scrollTop=0; render(); });
+let qMet; $("#q").addEventListener("input",e=>{q=e.target.value; clearTimeout(qMet); if(q.trim().length>2) qMet=setTimeout(()=>MET.ev("busqueda",q.trim()),1500); tab==="vinos"?renderWines():tab==="cocteles"?renderCocktails():renderDishes();});
 $("#promoBtn").onclick=openPromos;
 document.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
 
 /* Modo kiosco: tras 2 min sin uso vuelve al inicio y muestra la promoción al siguiente cliente */
 let idleT;
-function bump(){ clearTimeout(idleT); idleT=setTimeout(()=>{ if($("#sheetUrl")) return; closeOverlay(); tab="vinos"; view="cava"; mapState={level:"pais"}; if(lang!=="es"){lang="es";store.set("olivia_lang","es");applyStatic();} resetAll(); $("#main").scrollTop=0; promoShownThisGuest=false; waitingGuest=true; },IDLE_MS); }
+function bump(){ clearTimeout(idleT); idleT=setTimeout(()=>{ if($("#sheetUrl")) return; closeOverlay(); MET.ev("fin_sesion",""); MET.nuevaSesion&&MET.nuevaSesion(); tab="vinos"; view="cava"; mapState={level:"pais"}; if(lang!=="es"){lang="es";store.set("olivia_lang","es");applyStatic();} resetAll(); $("#main").scrollTop=0; promoShownThisGuest=false; waitingGuest=true; },IDLE_MS); }
 let waitingGuest=false;
 document.addEventListener("pointerdown",()=>{ if(waitingGuest){ waitingGuest=false; if(activePromos().length){ promoShownThisGuest=true; setTimeout(openPromos,50);} } },{capture:true});
 ["pointerdown","keydown","scroll"].forEach(ev=>document.addEventListener(ev,bump,{passive:true,capture:true}));
@@ -1026,6 +1059,7 @@ setInterval(()=>{ if(!$("#overlay").innerHTML) load(); },REFRESH_MS);
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"&&!$("#overlay").innerHTML) load(); });
 
 applyStatic(); if($("#loading")) $("#loading").textContent=T("cargando");
+MET.ev("apertura",location.hash||"");
 load(); bump();
 if("serviceWorker" in navigator && location.protocol==="https:"){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 /* Si no se abrió como app instalada, pantalla completa al primer toque */
